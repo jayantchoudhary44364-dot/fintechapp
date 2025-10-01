@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FinSync — Single File Accounting App</title>
+  <style>
+    /* Clear readable font and polished look */
+    :root{
+      --bg:#F6FAFF;--card:#ffffff;--accent:#0366d6;--muted:#6B7280;--success:#16A34A;--danger:#DC2626;
+      --glass: rgba(255,255,255,0.7);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#eef7ff 0%, #f8fbff 100%);color:#0f172a}
+    .container{max-width:1100px;margin:28px auto;padding:22px}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .sub{color:var(--muted);font-size:13px}
+    nav{display:flex;gap:8px}
+    button.btn{background:var(--accent);color:white;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+    .grid{display:grid;grid-template-columns:1fr 340px;gap:18px}
+    .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+    .small{font-size:13px;color:var(--muted)}
+    /* Dashboard widgets */
+    .widgets{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
+    .widget{padding:12px;border-radius:10px;background:linear-gradient(180deg,#ffffff,#f7fbff);}
+    .big-num{font-size:18px;font-weight:700}
+    .muted{color:var(--muted)}
+    /* forms and lists */
+    label{display:block;font-size:13px;margin-bottom:6px}
+    input[type=text],input[type=number],select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #e6eef8;background:#fbfeff}
+    .row{display:flex;gap:10px}
+    .row > *{flex:1}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    th,td{padding:8px;border-bottom:1px solid #f0f4fb;text-align:left;font-size:13px}
+    th{font-weight:600;color:#0f172a}
+    .actions{display:flex;gap:6px}
+    .ghost{background:transparent;border:1px solid #e6eef8;padding:8px;border-radius:8px;cursor:pointer}
+    .pill{padding:6px 8px;border-radius:999px;background:#eef6ff;color:var(--accent);font-weight:600}
+    footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:center}
+    /* responsive */
+    @media(max-width:900px){.grid{grid-template-columns:1fr} .widgets{grid-template-columns:1fr 1fr}}
+    /* nice file export buttons */
+    .export{display:flex;gap:8px;flex-wrap:wrap}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>FinSync — Accounting Demo (Single HTML)</h1>
+        <div class="sub">Local demo. Data saved to your browser (localStorage). This simulates bookkeeping, invoicing, GST summary & payroll.</div>
+      </div>
+      <nav>
+        <button class="btn" id="btnNewInvoice">New Invoice</button>
+        <button class="btn" id="btnNewExpense">New Expense</button>
+        <button class="ghost" id="btnExportAll">Export Data</button>
+        <button class="ghost" id="btnClear">Clear Data</button>
+      </nav>
+    </header>
+
+    <section class="grid">
+      <main>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="small">Welcome back</div>
+              <div style="display:flex;gap:10px;align-items:center;margin-top:6px">
+                <div class="big-num" id="totalBalance">₹ 0.00</div>
+                <div class="muted">Net balance (Assets - Liabilities)</div>
+              </div>
+            </div>
+            <div class="small">As of <span id="today"></span></div>
+          </div>
+
+          <div class="widgets" style="margin-top:12px">
+            <div class="widget">
+              <div class="small">Income (year)</div>
+              <div class="big-num" id="incomeYear">₹ 0.00</div>
+            </div>
+            <div class="widget">
+              <div class="small">Expenses (year)</div>
+              <div class="big-num" id="expensesYear">₹ 0.00</div>
+            </div>
+            <div class="widget">
+              <div class="small">GST Liability</div>
+              <div class="big-num" id="gstLiability">₹ 0.00</div>
+            </div>
+          </div>
+
+          <div style="margin-top:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div style="font-weight:700">Recent Transactions</div>
+              <div class="small">Sortable by type</div>
+            </div>
+            <table id="txTable">
+              <thead><tr><th>Date</th><th>Type</th><th>Party</th><th>Amount</th><th>Tax</th><th>Category</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:700">Invoices</div>
+            <div class="small">Create, send, and track payments</div>
+          </div>
+          <table id="invoiceTable"><thead><tr><th>Invoice#</th><th>Client</th><th>Date</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody></tbody></table>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div style="font-weight:700">GST Summary & Filing (Demo)</div>
+          <div class="small">This module calculates GST output (collected) and GST input (paid). It prepares a summary that you can export and hand to your CA.</div>
+          <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+            <label style="width:140px">Select Period</label>
+            <select id="gstPeriod"><option value="2025-09">Sep 2025</option><option value="2025-08">Aug 2025</option><option value="2025-07">Jul 2025</option></select>
+            <div style="flex:1"></div>
+            <button class="btn" id="btnCalcGST">Calculate GST</button>
+            <button class="ghost" id="btnExportGST">Export GST</button>
+          </div>
+          <div id="gstResult" style="margin-top:12px"></div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:700">Payroll (Simple)</div>
+            <div class="small">Manage small team salaries and generate payslips</div>
+          </div>
+          <div style="margin-top:8px">
+            <div style="display:flex;gap:10px">
+              <input type="text" id="empName" placeholder="Employee name" />
+              <input type="number" id="empSalary" placeholder="Monthly salary (₹)" />
+              <button class="btn" id="btnAddEmp">Add / Save</button>
+            </div>
+            <table id="empTable"><thead><tr><th>Name</th><th>Salary</th><th></th></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+      </main>
+
+      <aside>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div style="font-weight:700">Quick Actions</div>
+            <div class="small">Shortcuts</div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <button class="ghost" id="openExpense">Add Expense</button>
+            <button class="ghost" id="openInvoice">Create Invoice</button>
+            <button class="ghost" id="openUpload">Import CSV</button>
+            <button class="ghost" id="openReports">View Reports</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <div style="font-weight:700">Reports</div>
+          <div class="small">Generate downloadable P&L and Balance Sheet</div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button class="btn" id="btnPL">Profit & Loss</button>
+            <button class="btn" id="btnBS">Balance Sheet</button>
+            <button class="ghost" id="btnExportCSV">Export CSV</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <div style="font-weight:700">Storage & Security</div>
+          <div class="small">Data is stored locally in your browser. Use Export to share with your tax advisor. This demo does not submit returns to government portals.</div>
+        </div>
+      </aside>
+
+    </section>
+
+    <footer>FinSync Demo • Created for ACCM508 Assignment • Local demo only</footer>
+  </div>
+
+  <!-- Hidden modals / forms -->
+  <div id="modal" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(6,10,20,0.4)">
+    <div id="modalCard" style="width:720px;background:var(--card);border-radius:12px;padding:16px;max-height:85vh;overflow:auto"></div>
+  </div>
+
+  <script>
+    // Minimal single-file app logic
+    const todayEl = document.getElementById('today');
+    todayEl.textContent = new Date().toLocaleDateString();
+
+    const DB = {
+      transactions: JSON.parse(localStorage.getItem('fs_tx')||'[]'),
+      invoices: JSON.parse(localStorage.getItem('fs_inv')||'[]'),
+      employees: JSON.parse(localStorage.getItem('fs_emp')||'[]')
+    };
+
+    function save(){
+      localStorage.setItem('fs_tx', JSON.stringify(DB.transactions));
+      localStorage.setItem('fs_inv', JSON.stringify(DB.invoices));
+      localStorage.setItem('fs_emp', JSON.stringify(DB.employees));
+    }
+
+    // Helpers
+    function format(n){return '₹ '+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2})}
+    function id(prefix){return prefix+Math.floor(Math.random()*90000+10000)}
+
+    // Render functions
+    function render(){
+      // totals
+      const income = DB.transactions.filter(t=>t.type==='income').reduce((s,t)=>s+Number(t.amount),0);
+      const expenses = DB.transactions.filter(t=>t.type==='expense').reduce((s,t)=>s+Number(t.amount),0);
+      document.getElementById('incomeYear').textContent = format(income);
+      document.getElementById('expensesYear').textContent = format(expenses);
+      document.getElementById('totalBalance').textContent = format(income-expenses);
+
+      // gst liability: output GST collected - input GST paid
+      const gstCollected = DB.transactions.filter(t=>t.tax && t.taxRate>0 && t.type==='income').reduce((s,t)=>s + (t.amount * t.taxRate/100),0);
+      const gstPaid = DB.transactions.filter(t=>t.tax && t.taxRate>0 && t.type==='expense').reduce((s,t)=>s + (t.amount * t.taxRate/100),0);
+      document.getElementById('gstLiability').textContent = format(gstCollected - gstPaid);
+
+      // transactions table
+      const tbody = document.querySelector('#txTable tbody'); tbody.innerHTML='';
+      const recent = DB.transactions.slice().sort((a,b)=> new Date(b.date)-new Date(a.date)).slice(0,12);
+      recent.forEach(tx=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${tx.date}</td><td>${tx.type}</td><td>${tx.party||''}</td><td>${format(tx.amount)}</td><td>${tx.tax? tx.taxRate+'%':'—'}</td><td>${tx.category||''}</td><td><div class="actions"><button class="ghost" data-id="${tx.id}" data-act="edit">Edit</button><button class="ghost" data-id="${tx.id}" data-act="del">Delete</button></div></td>`;
+        tbody.appendChild(tr);
+      });
+
+      // invoices
+      const it = document.querySelector('#invoiceTable tbody'); it.innerHTML='';
+      DB.invoices.forEach(inv=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${inv.number}</td><td>${inv.client}</td><td>${inv.date}</td><td>${format(inv.amount)}</td><td>${inv.paid?'<span class="pill">Paid</span>':'<span style="color:#d97706">Unpaid</span>'}</td><td><div class="actions"><button class="ghost" data-id="${inv.id}" data-act="pay">Mark Paid</button><button class="ghost" data-id="${inv.id}" data-act="delInv">Delete</button></div></td>`;
+        it.appendChild(tr);
+      });
+
+      // employees
+      const et = document.querySelector('#empTable tbody'); et.innerHTML='';
+      DB.employees.forEach(emp=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${emp.name}</td><td>${format(emp.salary)}</td><td><div class="actions"><button class="ghost" data-id="${emp.id}" data-act="payroll">Payslip</button><button class="ghost" data-id="${emp.id}" data-act="delEmp">Delete</button></div></td>`;
+        et.appendChild(tr);
+      });
+    }
+
+    // Initial render
+    render();
+
+    // Modal helper
+    function openModal(html){
+      document.getElementById('modalCard').innerHTML = html;
+      document.getElementById('modal').style.display = 'flex';
+    }
+    function closeModal(){document.getElementById('modal').style.display='none'}
+
+    // Add expense / income form
+    function showTxForm(pref){
+      const html = `
+        <div style="display:flex;justify-content:space-between;align-items:center"><h3>${pref==='expense'?'Add Expense':'Add Income'}</h3><button class="ghost" id="closeModalBtn">Close</button></div>
+        <div style="margin-top:12px">
+          <label>Date</label><input type="date" id="txDate" value="${new Date().toISOString().slice(0,10)}" />
+          <label>Type</label>
+          <select id="txType"><option value="${pref==='expense'?'expense':'income'}">${pref==='expense'?'Expense':'Income'}</option></select>
+          <label>Party (Client / Vendor)</label><input type="text" id="txParty" placeholder="Client or vendor name" />
+          <label>Category</label><input type="text" id="txCat" placeholder="e.g., Office, Sales" />
+          <label>Amount (₹)</label><input type="number" id="txAmt" />
+          <label>Apply Tax?</label>
+          <div style="display:flex;gap:8px"><select id="txTax"><option value="0">No Tax</option><option value="18">GST 18%</option><option value="12">GST 12%</option><option value="5">GST 5%</option></select><button class="btn" id="saveTx">Save</button></div>
+        </div>
+      `;
+      openModal(html);
+      document.getElementById('closeModalBtn').onclick = closeModal;
+      document.getElementById('saveTx').onclick = ()=>{
+        const t = {
+          id: id('tx'),
+          date: document.getElementById('txDate').value,
+          type: document.getElementById('txType').value,
+          party: document.getElementById('txParty').value,
+          category: document.getElementById('txCat').value,
+          amount: Number(document.getElementById('txAmt').value||0),
+          tax: Number(document.getElementById('txTax').value)>0,
+          taxRate: Number(document.getElementById('txTax').value)
+        };
+        DB.transactions.push(t); save(); render(); closeModal();
+      }
+    }
+
+    // Invoice form
+    function showInvoiceForm(){
+      const html = `
+        <div style="display:flex;justify-content:space-between;align-items:center"><h3>Create Invoice</h3><button class="ghost" id="closeModalBtn">Close</button></div>
+        <div style="margin-top:12px">
+          <label>Invoice #</label><input type="text" id="invNum" value="INV-${Math.floor(Math.random()*9000+1000)}" />
+          <label>Date</label><input type="date" id="invDate" value="${new Date().toISOString().slice(0,10)}" />
+          <label>Client</label><input type="text" id="invClient" placeholder="Client name" />
+          <label>Amount (₹)</label><input type="number" id="invAmt" />
+          <label>GST Rate</label><select id="invGST"><option value="0">No GST</option><option value="18">18%</option><option value="12">12%</option><option value="5">5%</option></select>
+          <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="saveInv">Create & Record</button></div>
+        </div>
+      `;
+      openModal(html); document.getElementById('closeModalBtn').onclick = closeModal;
+      document.getElementById('saveInv').onclick = ()=>{
+        const inv = {
+          id: id('inv'), number: document.getElementById('invNum').value,
+          date: document.getElementById('invDate').value, client: document.getElementById('invClient').value,
+          amount: Number(document.getElementById('invAmt').value||0), gst: Number(document.getElementById('invGST').value), paid:false
+        };
+        DB.invoices.push(inv);
+        // record an income transaction too
+        DB.transactions.push({id:id('tx'),date:inv.date,type:'income',party:inv.client,category:'Sales',amount:inv.amount,tax:inv.gst>0,taxRate:inv.gst});
+        save(); render(); closeModal();
+      }
+    }
+
+    // Event delegation for tables
+    document.addEventListener('click',e=>{
+      const act = e.target.dataset.act; const did = e.target.dataset.id;
+      if(act==='del'){ DB.transactions = DB.transactions.filter(t=>t.id!==did); save(); render(); }
+      if(act==='edit'){ alert('Edit feature not implemented in demo. You can delete and re-add.'); }
+      if(act==='pay'){ const inv = DB.invoices.find(i=>i.id===did); if(inv){inv.paid=true; DB.transactions.push({id:id('tx'),date:inv.date,type:'income',party:inv.client,category:'Sales',amount:inv.amount,tax:inv.gst>0,taxRate:inv.gst}); save(); render(); }}
+      if(act==='delInv'){ DB.invoices = DB.invoices.filter(i=>i.id!==did); save(); render(); }
+      if(act==='payroll'){ const emp = DB.employees.find(x=>x.id===did); if(emp){ generatePayslip(emp); } }
+      if(act==='delEmp'){ DB.employees = DB.employees.filter(x=>x.id!==did); save(); render(); }
+    });
+
+    // Buttons
+    document.getElementById('btnNewExpense').onclick = ()=> showTxForm('expense');
+    document.getElementById('btnNewInvoice').onclick = showInvoiceForm;
+    document.getElementById('openExpense').onclick = ()=> showTxForm('expense');
+    document.getElementById('openInvoice').onclick = showInvoiceForm;
+    document.getElementById('openUpload').onclick = ()=> showUpload();
+    document.getElementById('openReports').onclick = ()=> showReports();
+
+    // Add employee
+    document.getElementById('btnAddEmp').onclick = ()=>{
+      const name = document.getElementById('empName').value.trim(); const sal = Number(document.getElementById('empSalary').value||0);
+      if(!name || sal<=0){ alert('Enter name and salary'); return; }
+      DB.employees.push({id:id('emp'),name, salary:sal}); save(); render(); document.getElementById('empName').value=''; document.getElementById('empSalary').value='';
+    }
+
+    // Payroll payslip generator (simple)
+    function generatePayslip(emp){
+      const gross = Number(emp.salary);
+      const pf = +(gross*0.12).toFixed(2);
+      const tax = +(gross*0.05).toFixed(2); // very simple placeholder
+      const net = gross - pf - tax;
+      const html = `<div style="display:flex;justify-content:space-between;align-items:center"><h3>Payslip — ${emp.name}</h3><button class="ghost" id="closePayslip">Close</button></div>
+      <div style="margin-top:12px">Salary: ${format(gross)}<br>PF(Employer est): ${format(pf)}<br>TDS est: ${format(tax)}<br><b>Net Pay: ${format(net)}</b><div style="margin-top:12px"><button class=\"btn\" id=\"recordPayroll\">Record Payment</button></div></div>`;
+      openModal(html); document.getElementById('closePayslip').onclick = closeModal;
+      document.getElementById('recordPayroll').onclick = ()=>{
+        DB.transactions.push({id:id('tx'),date:new Date().toISOString().slice(0,10),type:'expense',party:emp.name,category:'Payroll',amount:net,tax:false,taxRate:0}); save(); render(); closeModal();
+      }
+    }
+
+    // Upload CSV (simple format)
+    function showUpload(){
+      const html = `<div style="display:flex;justify-content:space-between;align-items:center"><h3>Import CSV</h3><button class="ghost" id="closeModalBtn">Close</button></div>
+      <div style="margin-top:12px"><div class="small">CSV format: date,type(income|expense),party,category,amount,taxRate(optional)</div>
+      <input type="file" id="csvFile" accept=".csv" />
+      <div style="margin-top:8px"><button class="btn" id="importCsv">Import</button></div></div>`;
+      openModal(html); document.getElementById('closeModalBtn').onclick=closeModal;
+      document.getElementById('importCsv').onclick = ()=>{
+        const f = document.getElementById('csvFile').files[0]; if(!f){alert('Choose a CSV file'); return;}
+        const reader = new FileReader(); reader.onload = e => {
+          const lines = e.target.result.split(/\r?\n/).filter(Boolean);
+          lines.forEach(ln=>{
+            const [date,type,party,category,amount,taxRate] = ln.split(',');
+            DB.transactions.push({id:id('tx'),date,type,party,category,amount:Number(amount||0),tax:Number(taxRate||0)>0,taxRate:Number(taxRate||0)});
+          }); save(); render(); closeModal();
+        }
+        reader.readAsText(f);
+      }
+    }
+
+    // Reports
+    function showReports(){
+      const income = DB.transactions.filter(t=>t.type==='income').reduce((s,t)=>s+Number(t.amount),0);
+      const expenses = DB.transactions.filter(t=>t.type==='expense').reduce((s,t)=>s+Number(t.amount),0);
+      const html = `<div style="display:flex;justify-content:space-between;align-items:center"><h3>Reports</h3><button class="ghost" id="closeModalBtn">Close</button></div>
+      <div style="margin-top:12px">Income: ${format(income)}<br>Expenses: ${format(expenses)}<br><b>Net Profit: ${format(income-expenses)}</b>
+      <div style="margin-top:12px"><button class=\"btn\" id=\"downloadPL\">Download P&L (CSV)</button> <button class=\"btn\" id=\"downloadBS\">Download Balance Sheet (CSV)</button></div></div>`;
+      openModal(html); document.getElementById('closeModalBtn').onclick = closeModal;
+      document.getElementById('downloadPL').onclick = ()=> downloadCSV('pnl.csv', [['Metric','Amount'],['Income',income],['Expenses',expenses],['Net Profit',income-expenses]]);
+      document.getElementById('downloadBS').onclick = ()=> downloadCSV('bs.csv', [['Asset / Liability','Amount'],['Cash',income-expenses]]);
+    }
+
+    // GST calculator
+    document.getElementById('btnCalcGST').onclick = ()=>{
+      const period = document.getElementById('gstPeriod').value;
+      // simple filter by month-year
+      const [yr,mo] = period.split('-');
+      const start = new Date(yr,mo-1,1); const end = new Date(yr,mo,1);
+      const txs = DB.transactions.filter(t=>{const d=new Date(t.date); return d>=start && d<end});
+      const out = txs.filter(t=>t.type==='income' && t.taxRate>0).reduce((s,t)=>s + (t.amount * t.taxRate/100),0);
+      const inp = txs.filter(t=>t.type==='expense' && t.taxRate>0).reduce((s,t)=>s + (t.amount * t.taxRate/100),0);
+      const liability = +(out - inp).toFixed(2);
+      const html = `<div style="margin-top:8px">Period: ${period}<br>GST Collected (Output): ${format(out)}<br>GST Paid (Input): ${format(inp)}<br><b>Net GST Payable: ${format(liability)}</b></div>`;
+      document.getElementById('gstResult').innerHTML = html;
+    }
+
+    // Export GST
+    document.getElementById('btnExportGST').onclick = ()=>{
+      const html = document.getElementById('gstResult').innerText || 'No GST calculated';
+      const blob = new Blob([html],{type:'text/plain'}); const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download='gst-summary.txt'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    // CSV download helper
+    function downloadCSV(filename, rows){
+      const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv],{type:'text/csv'}); const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download=filename; a.click(); URL.revokeObjectURL(url);
+    }
+
+    // Export all data as JSON
+    document.getElementById('btnExportAll').onclick = ()=>{
+      const data = {transactions:DB.transactions,invoices:DB.invoices,employees:DB.employees};
+      const blob = new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+      const a = document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='finsync-data.json'; a.click();
+    }
+
+    // Export CSV
+    document.getElementById('btnExportCSV').onclick = ()=>{
+      const rows = [['date','type','party','category','amount','taxRate']].concat(DB.transactions.map(t=>[t.date,t.type,t.party,t.category,t.amount,t.taxRate]));
+      downloadCSV('transactions.csv',rows);
+    }
+
+    // Clear data
+    document.getElementById('btnClear').onclick = ()=>{ if(confirm('Clear all local data?')){ localStorage.removeItem('fs_tx'); localStorage.removeItem('fs_inv'); localStorage.removeItem('fs_emp'); DB.transactions=[];DB.invoices=[];DB.employees=[]; render(); }}
+
+    // simple table button handlers
+    document.querySelector('#modal').addEventListener('click',e=>{ if(e.target.id==='modal') closeModal(); });
+
+    // initial demo dataset (if empty)
+    if(DB.transactions.length===0 && DB.invoices.length===0){
+      DB.transactions.push({id:id('tx'),date:new Date().toISOString().slice(0,10),type:'income',party:'Client A',category:'Sales',amount:50000,tax:true,taxRate:18});
+      DB.transactions.push({id:id('tx'),date:new Date().toISOString().slice(0,10),type:'expense',party:'Stationery Store',category:'Office',amount:4200,tax:true,taxRate:18});
+      DB.invoices.push({id:id('inv'),number:'INV-1001',date:new Date().toISOString().slice(0,10),client:'Client A',amount:50000,gst:18,paid:true});
+      save(); render();
+    }
+
+  </script>
+</body>
+</html>
